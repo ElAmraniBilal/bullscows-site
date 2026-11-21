@@ -1,0 +1,13 @@
+{
+  "name": "Bulls & Cows",
+  "short_name": "Bulls & Cows",
+  "description": "The classic code-breaking game. Daily Challenge, live matches, bots and puzzles.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f1e8",
+  "theme_color": "#172720",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

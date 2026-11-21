@@ -10,6 +10,10 @@ const ROOMS = new Map();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_BODY = 4096;
 const ROOM_LIFETIME_MS = 2 * 60 * 60 * 1000;
+const DURATIONS = [1, 2, 3, 5, 10];
+const MAX_GUESSES = 80;
+const REACTIONS = ['👍', '🔥', '😂', '😮', '😤', '🧠', '👏', '🐂'];
+const QUICK_MATCH = { maxPlayers: 2, durationMinutes: 3 };
 const ALLOWED_ORIGINS = new Set([
   'https://bullscows.xyz',
   'https://www.bullscows.xyz',
@@ -132,6 +136,14 @@ function snapshot(room, player) {
       })),
       guessCount: player.guesses.length,
     },
+    history: player.guesses.map((guess) => ({
+      value: guess.value, bulls: guess.bulls, cows: guess.cows, at: guess.at,
+    })),
+    isPublic: Boolean(room.isPublic),
+    reactions: room.reactions.slice(-12),
+    rematch: room.rematchCode && ROOMS.has(room.rematchCode)
+      ? { code: room.rematchCode, by: room.rematchBy }
+      : null,
     ...(room.status === 'finished' ? { secret: room.secret } : {}),
   };
 }
@@ -230,31 +242,26 @@ function createRoom(body) {
   if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 8) {
     throw new HttpError(400, 'Choose a room size from 2 to 8 players.');
   }
-  if (![2, 3, 5, 10].includes(durationMinutes)) {
-    throw new HttpError(400, 'Choose a 2, 3, 5, or 10 minute timer.');
+  if (!DURATIONS.includes(durationMinutes)) {
+    throw new HttpError(400, 'Choose a 1, 2, 3, 5, or 10 minute timer.');
   }
 
   let code = randomCode(6);
   while (ROOMS.has(code)) code = randomCode(6);
 
-  const player = {
-    id: crypto.randomUUID(),
-    token: crypto.randomBytes(24).toString('base64url'),
-    name: cleanName(body.name),
-    joinedAt: Date.now(),
-    guesses: [],
-    solvedAt: null,
-    forfeited: false,
-    lastGuessAt: 0,
-  };
+  const player = newPlayer(body.name);
   const room = {
     code,
     status: 'waiting',
     maxPlayers,
     durationMinutes,
+    isPublic: Boolean(body.isPublic),
     hostPlayerId: player.id,
     players: [player],
     connections: new Set(),
+    reactions: [],
+    rematchCode: null,
+    rematchBy: null,
     createdAt: Date.now(),
     startedAt: null,
     expiresAt: null,
@@ -262,43 +269,75 @@ function createRoom(body) {
     timer: null,
   };
   ROOMS.set(code, room);
-  return { room: snapshot(room, player), playerToken: player.token };
+  return { room: snapshot(room, player), playerToken: player.token, roomRef: room };
 }
 
-function joinRoom(room, body) {
-  if (room.status !== 'waiting') throw new HttpError(409, 'This room is no longer accepting players.');
-  if (room.players.length >= room.maxPlayers) throw new HttpError(409, 'This room is full.');
-  const player = {
+function newPlayer(name) {
+  return {
     id: crypto.randomUUID(),
     token: crypto.randomBytes(24).toString('base64url'),
-    name: cleanName(body.name),
+    name: cleanName(name),
     joinedAt: Date.now(),
     guesses: [],
     solvedAt: null,
     forfeited: false,
     lastGuessAt: 0,
+    lastReactionAt: 0,
   };
+}
+
+function quickPlay(body) {
+  // Join an open public room whose players are still connected, or open a new one.
+  for (const room of ROOMS.values()) {
+    if (!room.isPublic || room.status !== 'waiting' || room.players.length >= room.maxPlayers) continue;
+    const connected = new Set([...room.connections].map((connection) => connection.playerId));
+    const justCreated = Date.now() - room.createdAt < 15000;
+    if (!justCreated && !room.players.some((player) => connected.has(player.id))) continue;
+    return joinRoom(room, body);
+  }
+  const { room, playerToken } = createRoom({ ...body, ...QUICK_MATCH, isPublic: true });
+  return { room, playerToken };
+}
+
+function joinRoom(room, body) {
+  if (room.status !== 'waiting') throw new HttpError(409, 'This room is no longer accepting players.');
+  if (room.players.length >= room.maxPlayers) throw new HttpError(409, 'This room is full.');
+  const player = newPlayer(body.name);
   room.players.push(player);
   if (room.players.length >= room.maxPlayers) startRoom(room);
   else broadcast(room);
   return { room: snapshot(room, player), playerToken: player.token };
 }
 
+const STATIC_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8',
+};
+const STATIC_ROOT_FILES = new Set([
+  'index.html', '404.html', 'style.css', 'config.js', 'sw.js', 'icon.svg', 'manifest.webmanifest', 'robots.txt',
+]);
+
+function staticFile(urlPath) {
+  const clean = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath).replace(/^\/+/, '');
+  if (STATIC_ROOT_FILES.has(clean)) return clean;
+  if (/^js\/[a-z0-9-]+\.js$/.test(clean)) return clean;
+  return null;
+}
+
 function serveStatic(urlPath, response) {
-  const files = {
-    '/': ['index.html', 'text/html; charset=utf-8'],
-    '/index.html': ['index.html', 'text/html; charset=utf-8'],
-    '/style.css': ['style.css', 'text/css; charset=utf-8'],
-    '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-    '/config.js': ['config.js', 'text/javascript; charset=utf-8'],
-  };
-  const file = files[urlPath];
-  if (!file) return false;
-  const filePath = path.join(PUBLIC_DIR, file[0]);
+  let relative;
+  try { relative = staticFile(urlPath); } catch { return false; }
+  if (!relative) return false;
+  const filePath = path.join(PUBLIC_DIR, relative);
+  const type = STATIC_TYPES[path.extname(relative)] || 'application/octet-stream';
   try {
     const content = fs.readFileSync(filePath);
     response.writeHead(200, {
-      'content-type': file[1],
+      'content-type': type,
       'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'same-origin',
@@ -323,12 +362,27 @@ async function handle(request, response) {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
   const route = url.pathname.split('/').filter(Boolean);
   if (request.method === 'GET' && url.pathname === '/api/health') {
-    return json(response, 200, { ok: true, activeRooms: ROOMS.size });
+    let playersOnline = 0;
+    let liveMatches = 0;
+    let openQuickMatches = 0;
+    for (const room of ROOMS.values()) {
+      playersOnline += new Set([...room.connections].map((connection) => connection.playerId)).size;
+      if (room.status === 'playing') liveMatches += 1;
+      if (room.isPublic && room.status === 'waiting') openQuickMatches += 1;
+    }
+    return json(response, 200, {
+      ok: true, activeRooms: ROOMS.size, playersOnline, liveMatches, openQuickMatches,
+    });
   }
 
   if (request.method === 'POST' && url.pathname === '/api/rooms') {
     const body = await readBody(request);
-    return json(response, 201, createRoom(body));
+    const { room, playerToken } = createRoom({ ...body, isPublic: false });
+    return json(response, 201, { room, playerToken });
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/quickplay') {
+    return json(response, 200, quickPlay(await readBody(request)));
   }
 
   if (route[0] === 'api' && route[1] === 'rooms' && route[2]) {
@@ -383,6 +437,10 @@ async function handle(request, response) {
       if (!/^\d{4}$/.test(guess) || new Set(guess).size !== 4) {
         throw new HttpError(400, 'Enter four different digits.');
       }
+      if (player.guesses.some((previous) => previous.value === guess)) {
+        throw new HttpError(409, 'You already tried that guess.');
+      }
+      if (player.guesses.length >= MAX_GUESSES) throw new HttpError(409, 'That is the guess limit for this match.');
       const now = Date.now();
       if (now < room.expiresAt) {
         if (now - player.lastGuessAt < 650) throw new HttpError(429, 'Take a moment before your next guess.');
@@ -397,6 +455,40 @@ async function handle(request, response) {
         broadcast(room);
       }
       return json(response, 200, { room: snapshot(room, player) });
+    }
+
+    if (request.method === 'POST' && route.length === 4 && route[3] === 'react') {
+      const body = await readBody(request);
+      const player = findPlayer(room, getToken(request, body, url));
+      if (!REACTIONS.includes(body.emoji)) throw new HttpError(400, 'Choose one of the listed reactions.');
+      const now = Date.now();
+      if (now - player.lastReactionAt < 1200) throw new HttpError(429, 'Easy there! One reaction at a time.');
+      player.lastReactionAt = now;
+      room.reactions.push({ id: crypto.randomUUID(), playerId: player.id, name: player.name, emoji: body.emoji, at: now });
+      room.reactions = room.reactions.slice(-12);
+      broadcast(room);
+      return json(response, 200, { ok: true });
+    }
+
+    if (request.method === 'POST' && route.length === 4 && route[3] === 'rematch') {
+      const body = await readBody(request);
+      const player = findPlayer(room, getToken(request, body, url));
+      if (room.status !== 'finished') throw new HttpError(409, 'A rematch is available once the match ends.');
+      const existing = room.rematchCode && ROOMS.get(room.rematchCode);
+      if (existing && existing.status === 'waiting' && existing.players.length < existing.maxPlayers) {
+        const joined = joinRoom(existing, { name: player.name });
+        return json(response, 200, joined);
+      }
+      const created = createRoom({
+        name: player.name,
+        maxPlayers: Math.max(2, room.players.length),
+        durationMinutes: room.durationMinutes,
+        isPublic: false,
+      });
+      room.rematchCode = created.roomRef.code;
+      room.rematchBy = player.name;
+      broadcast(room);
+      return json(response, 200, { room: created.room, playerToken: created.playerToken });
     }
 
     if (request.method === 'POST' && route.length === 4 && route[3] === 'leave') {

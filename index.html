@@ -2,39 +2,44 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#14231f">
-    <meta name="description" content="Challenge your friends to a fast, live game of Bulls & Cows. One shared code, one ticking clock, one winner.">
-    <title>Bulls & Cows — Crack it first</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Bulls &amp; Cows: Play the code-breaking game online</title>
+    <meta name="description" content="Play Bulls & Cows online for free. Daily Challenge, Quick Match against real players, bots from beginner to master, puzzles, game review and stats. No account needed.">
+    <meta name="theme-color" content="#f3f1e8" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0f1713" media="(prefers-color-scheme: dark)">
+    <link rel="canonical" href="https://bullscows.xyz/">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.svg">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Bulls & Cows">
+    <meta property="og:title" content="Bulls & Cows: Crack the code. Beat the world.">
+    <meta property="og:description" content="The classic code-breaking duel. Daily Challenge, live matches, bots, puzzles and game review.">
+    <meta property="og:url" content="https://bullscows.xyz/">
+    <meta name="twitter:card" content="summary">
     <link rel="stylesheet" href="/style.css">
     <script src="/config.js"></script>
-    <script src="/app.js" defer></script>
+    <script type="module" src="/js/main.js"></script>
   </head>
   <body>
-    <div class="page-shell">
-      <header class="topbar">
-        <a class="brand" href="/" aria-label="Bulls and Cows home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none"><path d="M12 8v11a8 8 0 0 0 16 0V8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M9 8h6M25 8h6M20 27v5m-6 0h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="8" r="2" fill="currentColor"/><circle cx="28" cy="8" r="2" fill="currentColor"/></svg>
-          </span>
-          <span class="brand-type">BULLS<span>&</span>COWS</span>
-        </a>
-        <nav class="top-nav" aria-label="Main navigation">
-          <a href="#how-to-play">How to play</a>
-          <span class="nav-divider"></span>
-          <span class="nav-status"><i></i> LIVE CHALLENGES</span>
-        </nav>
-        <button class="button button-small button-ink" type="button" data-action="create">Play with friends <span aria-hidden="true">↗</span></button>
-      </header>
-
-      <main id="screen" class="screen" aria-live="polite"></main>
-
-      <footer class="footer">
-        <span>© 2026 BULLS & COWS</span>
-        <span class="footer-note"><i></i> MADE FOR QUICK MINDS</span>
-        <a href="#how-to-play">THE RULES <span aria-hidden="true">↗</span></a>
-      </footer>
+    <a class="skip-link" href="#screen">Skip to content</a>
+    <div class="app">
+      <aside class="sidebar" id="sidebar"></aside>
+      <div class="main-col">
+        <header class="mobile-top">
+          <a class="brand" href="#/" aria-label="Bulls and Cows home"><span class="brand-mark"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M12 8v11a8 8 0 0 0 16 0V8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M9 8h6M25 8h6M20 27v5m-6 0h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span class="brand-type">BULLS<span>&amp;</span>COWS</span></a>
+          <a class="mobile-settings" href="#/settings" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></a>
+        </header>
+        <main id="screen" class="screen" tabindex="-1">
+          <noscript><p class="page">Bulls &amp; Cows needs JavaScript to run.</p></noscript>
+        </main>
+        <footer class="footer">
+          <span>© 2026 Bulls &amp; Cows</span>
+          <nav aria-label="Footer"><a href="#/learn">How to play</a><a href="#/analysis">Analysis</a><a href="#/settings">Settings</a></nav>
+        </footer>
+      </div>
     </div>
+    <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
